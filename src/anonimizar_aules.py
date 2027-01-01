@@ -29,16 +29,20 @@ Formatos: .docx .odt .rtf .html .pdf .pptx .xlsx .ods, código y texto plano
 (.txt .py .java .sql .sh .ps1 .bat .xml .json .csv ...), imágenes y
 comprimidos (.zip .rar .7z) dentro de la entrega.
 Con OCR local (RapidOCR) se leen los PDF escaneados, las fotos y las
-capturas de pantalla de dentro de los documentos. Las imágenes nunca se
-copian a la salida: solo su texto, anonimizado. --sin-ocr lo desactiva.
+capturas de pantalla de dentro de los documentos. A la salida solo va su
+texto, anonimizado (salvo con --tapar-imagenes). --sin-ocr lo desactiva.
 Con --ocr-todas se leen además las imágenes de las páginas de PDF que tienen
 texto (más lento).
+Con --tapar-imagenes se guarda además una copia de cada imagen leída, con los
+datos personales tapados y el código encima (revisa las copias antes de usarlas).
 """
 
 import argparse
 import base64
 import csv
+import difflib
 import hashlib
+import io
 import os
 import random
 import time
@@ -599,6 +603,7 @@ USAR_OCR = True          # se desactiva con --sin-ocr
 OCR_TODAS = False        # --ocr-todas: también las imágenes de las páginas de PDF con texto
 _MOTOR_OCR = None
 _LEIDAS = {}             # huella de la imagen -> texto: logotipos y cabeceras se repiten mucho
+TAPADO = None            # --tapar-imagenes
 OCR_INI, OCR_FIN = "\u2063OCR\u2063", "\u2063/OCR\u2063"   # marcas invisibles para el anonimizador
 FN_INI, FN_FIN = "\u2063FN\u2063", "\u2063/FN\u2063"        # nombres de archivo
 
@@ -617,10 +622,108 @@ def motor_ocr():
     return _MOTOR_OCR or None
 
 
+class Leido(str):
+    """Texto de una imagen, con el enlace a su copia tapada."""
+    enlace = ""
+
+
+class Tapado:
+    """--tapar-imagenes: guarda cada imagen leída con un rectángulo blanco y el código
+    encima de lo que el anonimizador sustituiría en su texto."""
+
+    def __init__(self, anon: Anonimizador, salida: Path, margen: int):
+        self.anon, self.margen = anon, margen / 100
+        self.carpeta = salida / L("imagenes")
+        self.codigo, self.n, self.total = "", 0, 0
+        self.leidas = {}                  # huella -> (texto, extensión, imagen tapada)
+
+    def alumno(self, codigo: str):
+        self.codigo, self.n = codigo, 0
+
+    def __call__(self, datos: bytes):
+        """Devuelve el texto de la imagen, o None si no se ha podido guardar la copia."""
+        huella = hashlib.sha256(datos).digest()
+        try:
+            if huella not in self.leidas:
+                self.leidas[huella] = self._tapar(datos)
+            texto, ext, copia = self.leidas[huella]
+            self.n += 1
+            self.total += 1
+            self.carpeta.mkdir(exist_ok=True)
+            nombre = f"{self.codigo}-img-{self.n:03d}.{ext}"
+            (self.carpeta / nombre).write_bytes(copia)
+        except Exception:  # noqa: BLE001  -> ante la duda, la imagen no se copia
+            return None
+        leido = Leido(texto)
+        leido.enlace = f"\n![]({self.carpeta.name}/{nombre})\n"
+        return leido
+
+    def _tapar(self, datos: bytes):
+        from PIL import Image, ImageDraw, ImageFont, ImageOps
+        original = Image.open(io.BytesIO(datos))
+        formato = original.format
+        girada = ImageOps.exif_transpose(original).convert("RGBA")
+        # Imagen nueva sobre fondo blanco: sin metadatos (autor, GPS) ni contenido transparente
+        im = Image.new("RGB", girada.size, "white")
+        im.paste(girada, mask=girada)
+        # text_score=0: también se miran las líneas que el OCR lee con poca seguridad
+        r = motor_ocr()(im, text_score=0.0, return_word_box=True, return_single_char_box=True)
+        txts = r.txts or ()
+        texto = "\n".join(t for t, sc in zip(txts, r.scores or ()) if sc >= 0.5).strip()
+        dibujo = ImageDraw.Draw(im)
+        for i, linea in enumerate(txts):
+            for ini, fin, rotulo in self._sensibles(linea):
+                x0, y0, x1, y1 = self._caja(linea, ini, fin, r.boxes[i], r.word_results[i])
+                m = (y1 - y0) * self.margen
+                caja = (x0 - m, y0 - m, x1 + m, y1 + m)
+                dibujo.rectangle(caja, fill="white")
+                tam = max(int((y1 - y0) * 0.7), 6)
+                ancho = dibujo.textlength(rotulo, font=ImageFont.load_default(tam))
+                if ancho > x1 - x0:                      # que el código quepa
+                    tam = max(int(tam * (x1 - x0) / ancho), 6)
+                dibujo.text(((x0 + x1) / 2, (y0 + y1) / 2), rotulo, fill="black",
+                            font=ImageFont.load_default(tam), anchor="mm")
+        salida = io.BytesIO()
+        im.save(salida, format=formato)
+        return texto, "jpg" if formato == "JPEG" else formato.lower(), salida.getvalue()
+
+    def _sensibles(self, linea: str):
+        """Trozos de la línea que el anonimizador cambia: [(inicio, fin, rótulo)]"""
+        limpio = self.anon(OCR_INI + linea + OCR_FIN)[0]
+        rotulos = []
+
+        def marca(m):                       # un carácter que no puede estar en el original
+            rotulos.append(traducir_etiquetas(m.group(0))[1:-1])
+            return chr(0xE000 + len(rotulos) - 1)
+        limpio = re.sub(r"\[(?:A\d{3}|ALUMNO|EMAIL|DNI|TELEFONO|NIA)\]", marca, limpio)
+        cambios = difflib.SequenceMatcher(None, linea, limpio, autojunk=False).get_opcodes()
+        return [(i1, i2, next((rotulos[ord(c) - 0xE000] for c in limpio[j1:j2]
+                               if "\ue000" <= c <= "\uf8ff"), ""))
+                for op, i1, i2, j1, j2 in cambios if op != "equal" and i2 > i1]
+
+    @staticmethod
+    def _caja(linea: str, ini: int, fin: int, caja_linea, letras):
+        """Rectángulo de linea[ini:fin]. Si las posiciones de las letras no cuadran
+        con el texto, la línea entera."""
+        xs, ys = [p[0] for p in caja_linea], [p[1] for p in caja_linea]
+        x0, x1 = min(xs), max(xs)
+        if [c for c, _, _ in letras] == [c for c in linea if not c.isspace()]:
+            antes = sum(not c.isspace() for c in linea[:ini])
+            dentro = sum(not c.isspace() for c in linea[ini:fin])
+            puntos = [p[0] for _, _, caja in letras[antes:antes + dentro] for p in caja]
+            if puntos:
+                x0, x1 = min(puntos), max(puntos)
+        return float(x0), float(min(ys)), float(x1), float(max(ys))
+
+
 def ocr_imagen(datos: bytes) -> str:
     """Texto de una imagen (bytes). Cadena vacía si no hay texto o no hay OCR."""
     if not USAR_OCR or len(datos) < 2000:          # iconos y adornos: se ignoran
         return ""
+    if TAPADO:
+        leido = TAPADO(datos)
+        if leido is not None:                      # si no hay copia, al menos el texto
+            return leido
     huella = hashlib.sha256(datos).digest()
     if huella in _LEIDAS:
         return _LEIDAS[huella]
@@ -637,10 +740,11 @@ def ocr_imagen(datos: bytes) -> str:
 
 
 def bloque_ocr(texto: str, titulo: str = L("Imagen")) -> str:
+    enlace = getattr(texto, "enlace", "")
     if not texto:
-        return L("*[{} sin texto]*", titulo.lower())
+        return L("*[{} sin texto]*", titulo.lower()) + enlace
     lineas = "\n".join("> " + l for l in texto.splitlines())
-    return (L("\n> **{}** (texto obtenido por OCR, puede contener errores):\n>\n{}{}{}\n", titulo, OCR_INI, lineas, OCR_FIN))
+    return (L("\n> **{}** (texto obtenido por OCR, puede contener errores):\n>\n{}{}{}\n", titulo, OCR_INI, lineas, OCR_FIN)) + enlace
 
 
 # --------------------------------------------------------------------------
@@ -1196,6 +1300,10 @@ def main():
                     help=L("Leer imágenes y PDF escaneados sin preguntar"))
     ap.add_argument("--ocr-todas", action="store_true",
                     help=L("Leer también las imágenes de las páginas de PDF que tienen texto (más lento)"))
+    ap.add_argument("--tapar-imagenes", action="store_true",
+                    help=L("Guarda una copia de cada imagen leída con los datos personales tapados"))
+    ap.add_argument("--margen-tapado", type=int, default=20, metavar="N",
+                    help=L("Avanzado: agranda cada rectángulo un N%% de la altura del texto (por defecto 20)"))
     ap.add_argument("--nia", action="store_true",
                     help=L("Borra también cualquier número de 8 cifras (NIA)"))
     ap.add_argument("--lang", "--idioma", choices=["es", "en"],   # lo lee idioma.py al arrancar
@@ -1203,11 +1311,17 @@ def main():
     args = ap.parse_args()
 
     print(L("Anonimizador para Moodle v{} (en pruebas)", __version__))
-    global USAR_OCR, OCR_TODAS
+    global USAR_OCR, OCR_TODAS, TAPADO
     if args.ocr_todas and args.sin_ocr:
         ap.error(L("--ocr-todas no se puede usar con --sin-ocr"))
+    if args.tapar_imagenes and args.sin_ocr:
+        ap.error(L("--tapar-imagenes no se puede usar con --sin-ocr"))
+    if args.margen_tapado < 0:
+        ap.error(L("--margen-tapado no puede ser negativo"))
+    if args.tapar_imagenes and motor_ocr() is None:
+        sys.exit(L("[X] No se pueden tapar las imágenes: OCR no instalado, ejecuta de nuevo el instalador."))
     OCR_TODAS = args.ocr_todas
-    if args.sin_ocr or args.con_ocr or args.ocr_todas:
+    if args.sin_ocr or args.con_ocr or args.ocr_todas or args.tapar_imagenes:
         USAR_OCR = not args.sin_ocr
     else:
         # Lo elige el profesor: el OCR es lo más lento del proceso
@@ -1274,10 +1388,13 @@ def main():
         if salida.exists():
             shutil.rmtree(salida)
         salida.mkdir(parents=True)
+        TAPADO = Tapado(anon, salida, args.margen_tapado) if args.tapar_imagenes else None
 
         todos, avisos_tot, n_arch = [], [], 0
         for codigo in sorted(entregas):
             bloques = [L("# Entrega {}\n", codigo)]
+            if TAPADO:
+                TAPADO.alumno(codigo)
             for i, (nombre_arch, ruta) in enumerate(sorted(entregas[codigo]), 1):
                 md, aviso = convertir(ruta, tmp)
                 titulo = anon.nombre_archivo(nombre_arch)
@@ -1301,6 +1418,10 @@ def main():
         print(L("Archivos para subir a la IA: {}", salida))
         if alumnos:
             print(L("Tabla privada código-alumno (NO la subas): {}", ruta_tabla))
+        if TAPADO and TAPADO.total:
+            print(L("\n[!] {} imagen(es) tapada(s) en {}. Míralas antes de subirlas: pueden quedar caras,",
+                    TAPADO.total, TAPADO.carpeta))
+            print(L("    letra manuscrita o nombres que el OCR no haya leído bien."))
         if avisos_tot:
             print(L("\nRevisa a mano:"))
             print("\n".join(avisos_tot))

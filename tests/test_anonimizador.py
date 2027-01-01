@@ -772,5 +772,95 @@ class TestSeguridadConversion(unittest.TestCase):
             self.assertNotIn("perez", salida.lower())
 
 
+def imagen_con_nombre(antes, nombre, despues, tam=28) -> bytes:
+    """PNG con el nombre en rojo y el resto en negro, para medir qué queda sin tapar."""
+    from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
+    fuente = ImageFont.load_default(tam)
+    im = Image.new("RGB", (int(fuente.getlength(antes + nombre + despues)) + 60, tam * 3), "white")
+    d, x = ImageDraw.Draw(im), 30
+    for trozo, color in ((antes, "black"), (nombre, (220, 0, 0)), (despues, "black")):
+        d.text((x, tam), trozo, font=fuente, fill=color)
+        x += fuente.getlength(trozo)
+    meta = PngImagePlugin.PngInfo()
+    meta.add_text("Author", "Juan Pérez García")
+    b = io.BytesIO()
+    im.save(b, "PNG", pnginfo=meta)
+    return b.getvalue()
+
+
+def pixeles_rojos(datos: bytes) -> int:
+    from PIL import Image, ImageChops
+    r, g, _ = Image.open(io.BytesIO(datos)).convert("RGB").split()
+    return ImageChops.subtract(r, g).point(lambda v: 255 if v > 60 else 0).histogram()[255]
+
+
+class TestTaparImagenes(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="test_tapar_"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.anon = aa.Anonimizador({"A123": "Juan Pérez García"}, False)
+
+    def test_trozos_que_se_tapan(self):
+        t = aa.Tapado(self.anon, self.tmp, 20)
+        self.assertEqual(t._sensibles("Informe de Juan Pérez García, curso"), [(11, 28, "A123")])
+        self.assertEqual(t._sensibles("C:\\Users\\jperez\\doc"), [(9, 15, "A123")])
+        self.assertEqual(t._sensibles("correo: ana@x.es"), [(8, 16, "EMAIL")])
+        self.assertEqual(t._sensibles("ls -la"), [])
+
+    def test_si_las_letras_no_cuadran_se_tapa_la_linea(self):
+        linea = [[0, 0], [100, 0], [100, 10], [0, 10]]
+        letra = [[20, 0], [30, 0], [30, 10], [20, 10]]
+        self.assertEqual(aa.Tapado._caja("ab", 1, 2, linea, [("a", 1, letra), ("b", 1, letra)]), (20, 0, 30, 10))
+        self.assertEqual(aa.Tapado._caja("ab", 1, 2, linea, [("a", 1, letra)]), (0, 0, 100, 10))
+
+    @unittest.skipUnless(_hay_ocr(), "RapidOCR no está instalado")
+    def test_no_quedan_letras_del_nombre(self):
+        t = aa.Tapado(self.anon, self.tmp, 20)
+        for antes, nombre, despues in [("Informe de ", "Juan Pérez García", ", curso 2026"),
+                                       ("C:\\Users\\", "jperez", "\\Documents\\practica.docx"),
+                                       ("$ whoami ", "jperez", "")]:
+            with self.subTest(nombre=nombre, antes=antes):
+                original = imagen_con_nombre(antes, nombre, despues)
+                _, ext, copia = t._tapar(original)
+                self.assertEqual(ext, "png")
+                self.assertGreater(pixeles_rojos(original), 100)
+                self.assertEqual(pixeles_rojos(copia), 0)
+                self.assertNotIn(b"Author", copia)
+
+    @unittest.skipUnless(_hay_ocr(), "RapidOCR no está instalado")
+    def test_programa_completo(self):
+        p = Programa()
+        self.addCleanup(p.borrar)
+        entrega = p.trabajo / "tarea" / "Juan Pérez García_5101_assignsubmission_file_"
+        entrega.mkdir(parents=True)
+        datos = imagen_con_nombre("Alumno: ", "Juan Pérez García", "")
+        (entrega / "foto.png").write_bytes(datos)
+        import docx
+        from docx.shared import Inches
+        d = docx.Document()
+        d.add_picture(io.BytesIO(datos), width=Inches(5))
+        d.save(str(entrega / "practica.docx"))
+        origen = p.trabajo / "tarea"
+
+        def ejecutar(*args):
+            return subprocess.run([sys.executable, str(p.src / "anonimizar_aules.py"), str(origen), *args],
+                                  capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600,
+                                  env={**os.environ, "DISPLAY": "", "WAYLAND_DISPLAY": ""})
+
+        salida = origen.with_name("tarea_anonimizado")
+        r = ejecutar("--con-ocr")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(list(salida.rglob("*.png")), [])      # sin la opción no se copia nada
+        r = ejecutar("--tapar-imagenes")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        md = next(salida.glob("A*.md"))
+        copias = sorted((salida / "imagenes").iterdir())
+        self.assertEqual([c.name for c in copias], [f"{md.stem}-img-001.png", f"{md.stem}-img-002.png"])
+        for c in copias:
+            self.assertIn(f"![](imagenes/{c.name})", md.read_text(encoding="utf-8"))
+            self.assertEqual(pixeles_rojos(c.read_bytes()), 0)
+        self.assertNotEqual(ejecutar("--tapar-imagenes", "--sin-ocr").returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

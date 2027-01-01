@@ -66,6 +66,21 @@ EN = {
         "Also read the images on PDF pages that have text (slower)",
     "--ocr-todas no se puede usar con --sin-ocr":
         "--ocr-todas cannot be used with --sin-ocr",
+    "imagenes": "images",
+    "Guarda una copia de cada imagen leída con los datos personales tapados":
+        "Save a copy of each image read, with personal data covered",
+    "Avanzado: agranda cada rectángulo un N%% de la altura del texto (por defecto 20)":
+        "Advanced: enlarge each rectangle by N%% of the text height (default 20)",
+    "--tapar-imagenes no se puede usar con --sin-ocr":
+        "--tapar-imagenes cannot be used with --sin-ocr",
+    "--margen-tapado no puede ser negativo":
+        "--margen-tapado cannot be negative",
+    "[X] No se pueden tapar las imágenes: OCR no instalado, ejecuta de nuevo el instalador.":
+        "[X] Cannot cover the images: OCR is not installed, run the installer again.",
+    "\n[!] {} imagen(es) tapada(s) en {}. Míralas antes de subirlas: pueden quedar caras,":
+        "\n[!] {} covered image(s) in {}. Look at them before uploading: there may be faces,",
+    "    letra manuscrita o nombres que el OCR no haya leído bien.":
+        "    handwriting or names that the OCR did not read correctly.",
     "no se han podido leer las imágenes del PDF: revísalo a mano":
         "the images in the PDF could not be read: check it by hand",
     "No leer imágenes ni PDF escaneados (más rápido; las imágenes se omiten)":
