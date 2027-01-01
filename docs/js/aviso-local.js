@@ -5,23 +5,27 @@
   const OFICIAL = "https://jlcmes.github.io/MoodleAnonymizer/";
   const ORDEN = "<code>python3 src/abrir_web.py</code>";
   const OPCION = "<code>--allow-file-access-from-files</code>";
+  const AJUSTE = "<code>security.fileuri.strict_origin_policy</code>";
   const TEXTOS = {
     es: [
       "⚠️ <b>La web no puede funcionar abierta directamente desde el disco:</b> el navegador bloquea parte del programa.",
       `<b>Recomendado:</b> desde la carpeta del programa, ejecuta ${ORDEN} (en Windows, <code>py</code> en lugar de <code>python3</code>). También sirve otro servidor web local.`,
       `<b>Poco recomendable:</b> abrir Chrome, cerrado del todo antes, con la opción ${OPCION}. Reduce la protección del navegador: las páginas guardadas en tu ordenador podrán leer otros archivos.`,
+      `<b>Poco recomendable también:</b> en Firefox, escribir <code>about:config</code> en la barra de direcciones, poner ${AJUSTE} en <code>false</code> y recargar esta página. Tiene el mismo riesgo: al terminar, vuelve a ponerlo en <code>true</code>.`,
       "O usa la web oficial, con la última versión publicada: ",
     ],
     va: [
       "⚠️ <b>La web no pot funcionar oberta directament des del disc:</b> el navegador bloqueja part del programa.",
       `<b>Recomanat:</b> des de la carpeta del programa, executa ${ORDEN} (en Windows, <code>py</code> en lloc de <code>python3</code>). També val un altre servidor web local.`,
       `<b>Poc recomanable:</b> obrir Chrome, tancat del tot abans, amb l'opció ${OPCION}. Reduïx la protecció del navegador: les pàgines guardades en el teu ordinador podran llegir altres arxius.`,
+      `<b>Poc recomanable també:</b> en Firefox, escriure <code>about:config</code> en la barra d'adreces, posar ${AJUSTE} en <code>false</code> i recarregar esta pàgina. Té el mateix risc: en acabar, torna a posar-lo en <code>true</code>.`,
       "O usa la web oficial, amb l'última versió publicada: ",
     ],
     en: [
       "⚠️ <b>The web version cannot work when opened straight from disk:</b> the browser blocks part of the program.",
       `<b>Recommended:</b> from the program folder, run ${ORDEN} (on Windows, <code>py</code> instead of <code>python3</code>). Any other local web server also works.`,
       `<b>Not recommended:</b> start Chrome, fully closed beforehand, with the ${OPCION} option. It weakens the browser's protection: pages saved on your computer will be able to read other files.`,
+      `<b>Also not recommended:</b> in Firefox, type <code>about:config</code> in the address bar, set ${AJUSTE} to <code>false</code> and reload this page. The risk is the same: set it back to <code>true</code> when you finish.`,
       "Or use the official website, with the latest published version: ",
     ],
   };
@@ -35,12 +39,12 @@
   window.addEventListener("load", () => {
     // app.js escribe la versión al arrancar: si está, la página funciona y no hay que avisar
     if (location.protocol !== "file:" || document.getElementById("version").textContent) return;
-    const [titulo, recomendado, noRecomendado, oficial] = TEXTOS[elegir()];
+    const [titulo, recomendado, chrome, firefox, oficial] = TEXTOS[elegir()];
     const aviso = document.createElement("div");
     aviso.id = "aviso-local";
     aviso.className = "aviso";
     aviso.setAttribute("role", "alert");
-    aviso.innerHTML = `<p>${titulo}</p><ul><li>${recomendado}</li><li>${noRecomendado}</li></ul>`
+    aviso.innerHTML = `<p>${titulo}</p><ul><li>${recomendado}</li><li>${chrome}</li><li>${firefox}</li></ul>`
       + `<p>${oficial}<a href="${OFICIAL}">${OFICIAL}</a></p>`;
     document.querySelector("main").prepend(aviso);
   });
