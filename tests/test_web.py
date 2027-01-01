@@ -119,6 +119,7 @@ class TestWeb(unittest.TestCase):
                 if avisos:
                     texto = pg.inner_text("#aviso-local")
                     self.assertIn("src/abrir_web.py", texto)
+                    self.assertIn("security.fileuri.strict_origin_policy", texto)
                     self.assertIn("jlcmes.github.io/MoodleAnonymizer", texto)
                 b.close()
 
