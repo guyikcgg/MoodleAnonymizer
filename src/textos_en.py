@@ -62,6 +62,12 @@ EN = {
       "Also removes any 8-digit number (student ID)",
     "Leer imágenes y PDF escaneados sin preguntar":
       "Read images and scanned PDFs without asking",
+    "Leer también las imágenes de las páginas de PDF que tienen texto (más lento)":
+        "Also read the images on PDF pages that have text (slower)",
+    "--ocr-todas no se puede usar con --sin-ocr":
+        "--ocr-todas cannot be used with --sin-ocr",
+    "no se han podido leer las imágenes del PDF: revísalo a mano":
+        "the images in the PDF could not be read: check it by hand",
     "No leer imágenes ni PDF escaneados (más rápido; las imágenes se omiten)":
       "Do not read images or scanned PDFs (faster; images are omitted)",
     "Borra las tablas privadas con más de N días (por defecto 30; 0 = no borrar)":
