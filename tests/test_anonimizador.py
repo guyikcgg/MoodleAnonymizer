@@ -727,6 +727,17 @@ class TestOCRTodas(unittest.TestCase):
         self.assertFalse(contiene(salida, "juan"), salida)
 
 
+class TestOCRRepetidas(unittest.TestCase):
+    def test_una_sola_lectura_por_imagen(self):
+        from unittest import mock
+        motor = mock.Mock()
+        motor.return_value.txts, motor.return_value.scores = ("hola",), (0.9,)
+        with mock.patch.object(aa, "motor_ocr", return_value=motor), \
+             mock.patch.object(aa, "USAR_OCR", True), mock.patch.dict(aa._LEIDAS, clear=True):
+            self.assertEqual([aa.ocr_imagen(x * 3000) for x in (b"a", b"a", b"b")], ["hola"] * 3)
+        self.assertEqual(motor.call_count, 2)
+
+
 class TestSeguridadConversion(unittest.TestCase):
     def test_imagenes_fuera_del_documento(self):
         with tempfile.TemporaryDirectory() as d:
