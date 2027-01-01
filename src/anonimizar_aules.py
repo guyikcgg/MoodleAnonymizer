@@ -38,6 +38,7 @@ texto (más lento).
 import argparse
 import base64
 import csv
+import hashlib
 import os
 import random
 import time
@@ -597,6 +598,7 @@ class Anonimizador:
 USAR_OCR = True          # se desactiva con --sin-ocr
 OCR_TODAS = False        # --ocr-todas: también las imágenes de las páginas de PDF con texto
 _MOTOR_OCR = None
+_LEIDAS = {}             # huella de la imagen -> texto: logotipos y cabeceras se repiten mucho
 OCR_INI, OCR_FIN = "\u2063OCR\u2063", "\u2063/OCR\u2063"   # marcas invisibles para el anonimizador
 FN_INI, FN_FIN = "\u2063FN\u2063", "\u2063/FN\u2063"        # nombres de archivo
 
@@ -619,13 +621,17 @@ def ocr_imagen(datos: bytes) -> str:
     """Texto de una imagen (bytes). Cadena vacía si no hay texto o no hay OCR."""
     if not USAR_OCR or len(datos) < 2000:          # iconos y adornos: se ignoran
         return ""
+    huella = hashlib.sha256(datos).digest()
+    if huella in _LEIDAS:
+        return _LEIDAS[huella]
     motor = motor_ocr()
     if motor is None:
         return ""
     try:
         r = motor(datos)
         txts = [t for t, sc in zip(r.txts or (), r.scores or ()) if sc >= 0.5]
-        return "\n".join(txts).strip()
+        _LEIDAS[huella] = "\n".join(txts).strip()
+        return _LEIDAS[huella]
     except Exception:  # noqa: BLE001
         return ""
 
