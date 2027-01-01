@@ -22,10 +22,17 @@ const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
 // ------------------------------------------------------------------ OCR local (Tesseract.js)
 let motor = null;
 const leidas = new Map();   // huella de la imagen -> texto: logotipos y cabeceras se repiten mucho
+// Huella rápida, sin fines de seguridad: lee de 4 en 4 bytes. Funciona también por http.
 async function huella(blob) {
-  if (!globalThis.crypto?.subtle) return null;          // solo en https o localhost
-  const d = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
-  return String.fromCharCode(...new Uint8Array(d));
+  const datos = await blob.arrayBuffer();
+  const palabras = new Uint32Array(datos, 0, datos.byteLength >>> 2);
+  let h = datos.byteLength;
+  for (let i = 0; i < palabras.length; i++) {
+    h = Math.imul(h ^ palabras[i], 0x5bd1e995);
+    h ^= h >>> 15;
+  }
+  for (const b of new Uint8Array(datos, palabras.length * 4)) h = Math.imul(h ^ b, 0x01000193);
+  return `${datos.byteLength}:${h >>> 0}`;
 }
 async function motorOcr() {
   if (motor === null) {
@@ -43,14 +50,14 @@ async function ocrImagen(datos, mime = "image/png") {
   const blob = datos instanceof Blob ? datos : new Blob([datos], { type: mime });
   if (!opciones.ocr || blob.size < 2000) return "";
   const h = await huella(blob);
-  if (h && leidas.has(h)) return leidas.get(h);
+  if (leidas.has(h)) return leidas.get(h);
   const m = await motorOcr();
   if (!m) return "";
   try {
     const { data } = await m.recognize(blob);
     const lineas = (data.lines || []).filter((l) => l.confidence >= 50).map((l) => l.text.trim()).filter(Boolean);
     const texto = (lineas.length ? lineas.join("\n") : (data.text || "")).trim();
-    if (h) leidas.set(h, texto);
+    leidas.set(h, texto);
     return texto;
   } catch (e) { console.error(e); return ""; }
 }
