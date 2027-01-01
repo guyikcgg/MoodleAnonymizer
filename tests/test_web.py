@@ -107,6 +107,21 @@ class TestWeb(unittest.TestCase):
         self.assertEqual(fuera, [], "la página ha pedido algo fuera de su origen")
         self.assertEqual(errores, [])
 
+    def test_aviso_al_abrir_desde_el_disco(self):
+        disco = (Path(__file__).resolve().parent.parent / "docs" / "index.html").as_uri()
+        with sync_playwright() as p:
+            for opciones, url, avisos in [([], disco, 1), ([], self.url, 0),
+                                          (["--allow-file-access-from-files"], disco, 0)]:
+                b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox", *opciones])
+                pg = b.new_context(locale="es-ES").new_page()
+                pg.goto(url)
+                self.assertEqual(pg.locator("#aviso-local").count(), avisos, (opciones, url))
+                if avisos:
+                    texto = pg.inner_text("#aviso-local")
+                    self.assertIn("src/abrir_web.py", texto)
+                    self.assertIn("jlcmes.github.io/MoodleAnonymizer", texto)
+                b.close()
+
     def test_idioma_del_navegador(self):
         with sync_playwright() as p:
             b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
