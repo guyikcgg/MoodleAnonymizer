@@ -14,7 +14,7 @@ const TEXTO = { ".txt": "", ".md": "markdown", ".py": "python", ".java": "java",
 const IMAGENES = new Set([".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".tif", ".tiff"]);
 const ANTIGUOS = new Set([".doc", ".ppt", ".xls", ".pps", ".mdb"]);
 const PROXIMAMENTE = new Set([".rtf"]);
-export const opciones = { ocr: true };
+export const opciones = { ocr: true, ocrTodas: false };
 const IMG_OMITIDA = L`*[imagen omitida]*`;
 const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
   ".bmp": "image/bmp", ".webp": "image/webp", ".tif": "image/tiff", ".tiff": "image/tiff" };
@@ -336,6 +336,73 @@ async function extraerComprimido(bytes) {
 }
 
 // ------------------------------------------------------------------ PDF
+/** Rectángulos (coordenadas del lienzo) de las imágenes de una página, de arriba abajo. */
+async function cajasImagen(pg, vista) {
+  const { fnArray, argsArray } = await pg.getOperatorList();
+  const OPS = pdfjs.OPS;
+  const por = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3],
+    m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+  const cajas = [], pila = [];
+  let m = [1, 0, 0, 1, 0, 0];
+  const anotar = (t) => {                        // una imagen ocupa el cuadrado unidad
+    const p = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) =>
+      vista.convertToViewportPoint(t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]));
+    const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+    const x = Math.max(0, Math.floor(Math.min(...xs))), y = Math.max(0, Math.floor(Math.min(...ys)));
+    const ancho = Math.min(Math.ceil(vista.width), Math.ceil(Math.max(...xs))) - x;
+    const alto = Math.min(Math.ceil(vista.height), Math.ceil(Math.max(...ys))) - y;
+    if (ancho > 8 && alto > 8) cajas.push({ x, y, ancho, alto });
+  };
+  fnArray.forEach((op, i) => {
+    const a = argsArray[i];
+    if (op === OPS.save) pila.push(m);
+    else if (op === OPS.restore) m = pila.pop() || m;
+    else if (op === OPS.transform) m = por(m, a);
+    else if (op === OPS.paintFormXObjectBegin) { pila.push(m); if (a[0]) m = por(m, a[0]); }
+    else if (op === OPS.paintFormXObjectEnd) m = pila.pop() || m;
+    else if (op === OPS.paintImageXObject || op === OPS.paintInlineImageXObject || op === OPS.paintImageMaskXObject) anotar(m);
+    else if (op === OPS.paintImageXObjectRepeat) {
+      for (let k = 0; k < a[3].length; k += 2) anotar(por(m, [a[1], 0, 0, a[2], a[3][k], a[3][k + 1]]));
+    }
+  });
+  return cajas.sort((a, b) => a.y - b.y || a.x - b.x);
+}
+
+async function pintarPagina(pg, vista) {
+  const lienzo = document.createElement("canvas");
+  lienzo.width = Math.ceil(vista.width); lienzo.height = Math.ceil(vista.height);
+  await pg.render({ canvasContext: lienzo.getContext("2d"), viewport: vista }).promise;
+  return lienzo;
+}
+const aPng = (lienzo) => new Promise((ok) => lienzo.toBlob(ok, "image/png"));
+
+/** Texto de la página con el de cada imagen en su sitio, según la altura. */
+async function textoConImagenes(pg, items) {
+  const vista = pg.getViewport({ scale: 3 });    // las capturas suelen tener letra pequeña
+  const cajas = await cajasImagen(pg, vista);
+  let t = "";
+  const bloques = [];
+  if (cajas.length) {
+    const pagina = await pintarPagina(pg, vista);
+    for (const c of cajas) {
+      const recorte = document.createElement("canvas");
+      recorte.width = c.ancho; recorte.height = c.alto;
+      recorte.getContext("2d").drawImage(pagina, c.x, c.y, c.ancho, c.alto, 0, 0, c.ancho, c.alto);
+      bloques.push({ centro: c.y + c.alto / 2, texto: bloqueOcr(await ocrImagen(await aPng(recorte))) });
+    }
+  }
+  const poner = () => { t += "\n" + bloques.shift().texto + "\n"; };
+  for (const it of items) {
+    if (it.str.trim() && (!t || t.endsWith("\n"))) {
+      const y = vista.convertToViewportPoint(it.transform[4], it.transform[5])[1];
+      while (bloques.length && bloques[0].centro < y) poner();
+    }
+    t += it.str + (it.hasEOL ? "\n" : "");
+  }
+  while (bloques.length) poner();
+  return t.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 async function convertirPdf(bytes) {
   if (!pdfjs) {
     pdfjs = await import("../vendor/pdf.min.mjs");
@@ -355,13 +422,10 @@ async function convertirPdf(bytes) {
       escaneadas++;
       if (opciones.ocr) {
         const vista = pg.getViewport({ scale: 2 });
-        const lienzo = document.createElement("canvas");
-        lienzo.width = Math.ceil(vista.width); lienzo.height = Math.ceil(vista.height);
-        await pg.render({ canvasContext: lienzo.getContext("2d"), viewport: vista }).promise;
-        const blob = await new Promise((ok) => lienzo.toBlob(ok, "image/png"));
+        const blob = await aPng(await pintarPagina(pg, vista));
         paginas.push(bloqueOcr(await ocrImagen(blob), L`Página ${i} escaneada`));
       } else paginas.push(L`*[página ${i} escaneada: OCR desactivado]*`);
-    } else paginas.push(t);
+    } else paginas.push(opciones.ocr && opciones.ocrTodas ? await textoConImagenes(pg, tc.items) : t);
   }
   await doc.destroy();
   return { md: paginas.join("\n\n"), escaneadas };
