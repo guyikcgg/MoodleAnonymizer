@@ -190,6 +190,8 @@ export const VA_HTML = {
     "📦 <b>Solta ací el ZIP de Moodle</b><br>o fes clic per a triar-lo",
   "<input type=\"checkbox\" id=\"ocr\" checked=\"\"> <b>Anonimizar también las imágenes y los PDF escaneados</b> (más lento, con OCR).<br><span class=\"suave\">Desmárcalo si las entregas son solo texto o no necesitas las capturas: irá mucho más rápido y las imágenes no se envían a la IA (se omiten).</span>":
     "<input type=\"checkbox\" id=\"ocr\" checked> <b>Anonimitzar també les imatges i els PDF escanejats</b> (més lent, amb OCR).<br><span class=\"suave\">Desmarca-ho si els lliuraments són només text o no necessites les captures: anirà molt més ràpid i les imatges no s'envien a la IA (s'ometen).</span>",
+  "<input type=\"checkbox\" id=\"ocrTodas\"> Leer <b>también las imágenes de los PDF que tienen texto</b> (mucho más lento).":
+    "<input type=\"checkbox\" id=\"ocrTodas\"> Llegir <b>també les imatges dels PDF que tenen text</b> (molt més lent).",
   "<input type=\"checkbox\" id=\"nia\"> Borrar también los números de 8 cifras (NIA)":
     "<input type=\"checkbox\" id=\"nia\"> Esborrar també els números de 8 xifres (NIA)",
   "Revisa el texto antes de subirlo":

@@ -192,6 +192,8 @@ export const EN_HTML = {
     "📦 <b>Drop the Moodle ZIP here</b><br>or click to choose it",
   "<input type=\"checkbox\" id=\"ocr\" checked=\"\"> <b>Anonimizar también las imágenes y los PDF escaneados</b> (más lento, con OCR).<br><span class=\"suave\">Desmárcalo si las entregas son solo texto o no necesitas las capturas: irá mucho más rápido y las imágenes no se envían a la IA (se omiten).</span>":
     "<input type=\"checkbox\" id=\"ocr\" checked> <b>Anonymize images and scanned PDFs too</b> (slower, uses OCR).<br><span class=\"suave\">Untick this if the submissions are text only or you do not need the screenshots: it will be much faster, and images are not sent to the AI (they are omitted).</span>",
+  "<input type=\"checkbox\" id=\"ocrTodas\"> Leer <b>también las imágenes de los PDF que tienen texto</b> (mucho más lento).":
+    "<input type=\"checkbox\" id=\"ocrTodas\"> Also read <b>the images in PDFs that have text</b> (much slower).",
   "<input type=\"checkbox\" id=\"nia\"> Borrar también los números de 8 cifras (NIA)":
     "<input type=\"checkbox\" id=\"nia\"> Also remove 8-digit numbers (student IDs)",
   "Revisa el texto antes de subirlo":
