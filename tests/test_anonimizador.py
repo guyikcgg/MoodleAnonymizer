@@ -696,6 +696,37 @@ class TestOCR(unittest.TestCase):
             self.assertFalse(contiene(salida, p), salida)
 
 
+class TestOCRTodas(unittest.TestCase):
+    @unittest.skipUnless(_hay_ocr(), "RapidOCR no está instalado")
+    def test_imagen_en_pagina_con_texto(self):
+        import pymupdf
+        from PIL import Image, ImageDraw, ImageFont
+        with tempfile.TemporaryDirectory() as d:
+            im = Image.new("RGB", (900, 200), "white")
+            ImageDraw.Draw(im).text((20, 60), "Alumno: Juan Pérez", fill="black",
+                                    font=ImageFont.load_default(size=44))
+            im.save(Path(d) / "captura.png")
+            ruta = Path(d) / "mi trabajo (1).pdf"
+            with pymupdf.open() as pdf:
+                pg = pdf.new_page()
+                pg.insert_text((50, 60), "TEXTO ANTES de la captura de pantalla")
+                pg.insert_image(pymupdf.Rect(50, 100, 500, 200), filename=str(Path(d) / "captura.png"))
+                pg.insert_text((50, 240), "TEXTO DESPUES de la captura de pantalla")
+                pdf.save(str(ruta))
+            self.addCleanup(setattr, aa, "OCR_TODAS", False)
+            aa.OCR_TODAS = False
+            self.assertNotIn("Alumno", aa.convertir_pdf(ruta)[0])
+            aa.OCR_TODAS = True
+            md, aviso = aa.convertir_pdf(ruta)
+        self.assertIsNone(aviso)
+        # el texto de la imagen queda en su sitio, entre los dos párrafos
+        self.assertLess(md.index("ANTES"), md.index("Alumno"))
+        self.assertLess(md.index("Alumno"), md.index("DESPUES"))
+        self.assertNotIn("base64", md)
+        salida = aa.Anonimizador({"A1": "Juan Pérez García"}, False)(md)[0]
+        self.assertFalse(contiene(salida, "juan"), salida)
+
+
 class TestSeguridadConversion(unittest.TestCase):
     def test_imagenes_fuera_del_documento(self):
         with tempfile.TemporaryDirectory() as d:
