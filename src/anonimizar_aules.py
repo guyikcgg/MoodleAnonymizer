@@ -1191,11 +1191,13 @@ def main():
     ap.add_argument("--dias", type=int, default=30,
                     help=L("Borra las tablas privadas con más de N días (por defecto 30; 0 = no borrar)"))
     ap.add_argument("--sin-ocr", action="store_true",
-                    help=L("No leer imágenes ni PDF escaneados (más rápido; las imágenes se omiten)"))
+                    help=L("No leer imágenes ni PDF escaneados: mucho más rápido, pero se omiten"))
     ap.add_argument("--con-ocr", action="store_true",
-                    help=L("Leer imágenes y PDF escaneados sin preguntar"))
+                    help=L("Anonimizar también las imágenes (archivos .jpg o .png, y las de Word, LibreOffice y "
+                           "PowerPoint) y los PDF escaneados (más lento, con OCR)"))
     ap.add_argument("--ocr-todas", action="store_true",
-                    help=L("Leer también las imágenes de las páginas de PDF que tienen texto (más lento)"))
+                    help=L("Leer todas las imágenes de los documentos PDF (mucho más lento, con OCR). Útil para anonimizar "
+                           "documentos con capturas de pantalla, pero también se procesarán imágenes como membretes, logotipos, etc."))
     ap.add_argument("--nia", action="store_true",
                     help=L("Borra también cualquier número de 8 cifras (NIA)"))
     ap.add_argument("--lang", "--idioma", choices=["es", "en"],   # lo lee idioma.py al arrancar
