@@ -34,7 +34,7 @@ texto, anonimizado (salvo con --tapar-imagenes). --sin-ocr lo desactiva.
 Con --ocr-todas se leen además las imágenes de las páginas de PDF que tienen
 texto (más lento).
 Con --tapar-imagenes se guarda además una copia de cada imagen leída, con los
-datos personales tapados y el código encima (revisa las copias antes de usarlas).
+datos personales y las caras tapados (revisa las copias antes de usarlas).
 """
 
 import argparse
@@ -713,6 +713,43 @@ def motor_ocr():
     return _MOTOR_OCR or None
 
 
+# --------------------------------------------------------------------------
+# Caras (YuNet, con el OpenCV que ya instala RapidOCR)
+# --------------------------------------------------------------------------
+MODELO_CARAS = SCRIPT_DIR / "caras.onnx"     # lo descarga el instalador: descargar_caras.py
+_DETECTOR = None
+
+
+def detector_caras():
+    """None si no está disponible."""
+    global _DETECTOR
+    if _DETECTOR is None and MODELO_CARAS.is_file():
+        try:
+            import cv2
+            cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)     # avisos internos
+            # Umbral bajo: es preferible tapar algo que no es una cara a dejar una a la vista
+            _DETECTOR = cv2.FaceDetectorYN.create(str(MODELO_CARAS), "", (320, 320), 0.5)
+        except Exception:  # noqa: BLE001
+            return None
+    return _DETECTOR
+
+
+def buscar_caras(im):
+    """Rectángulos (x0, y0, x1, y1) de las caras, con margen para el pelo y las orejas.
+    Se busca dos veces: en pequeño, para los primeros planos, y ampliando al doble,
+    para las fotos de perfil de las capturas (desde unos 20 píxeles)."""
+    import cv2
+    detector, lado, caras = detector_caras(), max(im.shape[:2]), []
+    for escala in {min(1, 640 / lado), min(2, 3840 / lado)}:
+        copia = cv2.resize(im, None, fx=escala, fy=escala,
+                           interpolation=cv2.INTER_AREA if escala < 1 else cv2.INTER_LINEAR)
+        detector.setInputSize((copia.shape[1], copia.shape[0]))
+        halladas = detector.detect(copia)[1]
+        for x, y, w, h in ([] if halladas is None else halladas[:, :4] / escala):
+            caras.append((float(x - w / 4), float(y - h / 4), float(x + w * 5 / 4), float(y + h * 5 / 4)))
+    return caras
+
+
 class Leido(str):
     """Texto de una imagen, con el enlace a su copia tapada."""
     enlace = ""
@@ -720,7 +757,7 @@ class Leido(str):
 
 class Tapado:
     """--tapar-imagenes: guarda cada imagen leída con un rectángulo blanco y el código
-    encima de lo que el anonimizador sustituiría en su texto."""
+    encima de lo que el anonimizador sustituiría en su texto, y uno gris sobre las caras."""
 
     def __init__(self, anon: Anonimizador, salida: Path, margen: int):
         self.anon, self.margen = anon, margen / 100
@@ -765,8 +802,11 @@ class Tapado:
             formato = "JPEG"
         elif formato not in ("JPEG", "GIF", "BMP", "TIFF", "WEBP"):
             formato = "PNG"
+        caras = buscar_caras(im)
         im = Image.fromarray(im[:, :, ::-1])
         dibujo = ImageDraw.Draw(im)
+        for cara in caras:
+            dibujo.rectangle(cara, fill=(128, 128, 128))
         for caja, lecturas in lineas:
             for texto, _, letras in lecturas:
                 for ini, fin, rotulo in self._sensibles(texto):
@@ -1396,7 +1436,7 @@ def main():
     ap.add_argument("--ocr-todas", action="store_true",
                     help=L("Leer también las imágenes de las páginas de PDF que tienen texto (más lento)"))
     ap.add_argument("--tapar-imagenes", action="store_true",
-                    help=L("Guarda una copia de cada imagen leída con los datos personales tapados"))
+                    help=L("Guarda una copia de cada imagen leída con los datos personales y las caras tapados"))
     ap.add_argument("--margen-tapado", type=int, default=20, metavar="N",
                     help=L("Avanzado: agranda cada rectángulo un N%% de la altura del texto (por defecto 20)"))
     ap.add_argument("--nia", action="store_true",
@@ -1415,6 +1455,8 @@ def main():
         ap.error(L("--margen-tapado no puede ser negativo"))
     if args.tapar_imagenes and motor_ocr() is None:
         sys.exit(L("[X] No se pueden tapar las imágenes: OCR no instalado, ejecuta de nuevo el instalador."))
+    if args.tapar_imagenes and detector_caras() is None:
+        sys.exit(L("[X] No se pueden tapar las caras: falta un componente, ejecuta de nuevo el instalador."))
     OCR_TODAS = args.ocr_todas
     if args.sin_ocr or args.con_ocr or args.ocr_todas or args.tapar_imagenes:
         USAR_OCR = not args.sin_ocr
@@ -1514,9 +1556,9 @@ def main():
         if alumnos:
             print(L("Tabla privada código-alumno (NO la subas): {}", ruta_tabla))
         if TAPADO and TAPADO.total:
-            print(L("\n[!] {} imagen(es) tapada(s) en {}. Míralas antes de subirlas: pueden quedar caras,",
+            print(L("\n[!] {} imagen(es) tapada(s) en {}. Míralas antes de subirlas: pueden quedar",
                     TAPADO.total, TAPADO.carpeta))
-            print(L("    letra manuscrita o nombres que el OCR no haya leído bien."))
+            print(L("    caras de lado o borrosas, letra manuscrita o nombres que el OCR no haya leído bien."))
         if avisos_tot:
             print(L("\nRevisa a mano:"))
             print("\n".join(avisos_tot))

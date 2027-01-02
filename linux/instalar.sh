@@ -9,6 +9,7 @@ set -u
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR" || exit 1
 VENV="$DIR/.venv"
+SRC="$DIR"; [ -f "$SRC/anonimizar_aules.py" ] || SRC="$DIR/../src"
 
 pausa() { echo; read -rp "Pulsa Intro para cerrar..." _ || true; }
 fallo() { echo; echo "[X] $*"; pausa; exit 1; }
@@ -62,6 +63,8 @@ echo "      Son unos 300 MB: puede tardar varios minutos."
 # El OCR va aparte: si no hay versión para este Python, el resto funciona igual
 "$VENV/bin/python" -m pip install --upgrade --disable-pip-version-check -q rapidocr onnxruntime \
   || echo "      [!] No se pudo instalar el OCR: no se leerán imágenes ni PDF escaneados (el resto funciona)."
+"$VENV/bin/python" "$SRC/descargar_caras.py" \
+  || echo "      [!] No se pudo descargar el detector de caras: no se podrán guardar imágenes tapadas (el resto funciona)."
 echo "      Componentes instalados."
 
 # Descompresor para entregas en .rar / .7z (opcional)

@@ -461,6 +461,8 @@ class Programa:
         self.src.mkdir()
         for f in (RAIZ / "src").glob("*.py"):
             shutil.copy(f, self.src)
+        if aa.MODELO_CARAS.is_file():
+            shutil.copy(aa.MODELO_CARAS, self.src)
         self.trabajo = self.dir / "Descargas"
         self.trabajo.mkdir()
 
@@ -780,6 +782,34 @@ class TestSentidoDelTexto(unittest.TestCase):
                 self.assertEqual(aa.ocr_imagen(captura(lineas, giro=giro)).splitlines(), lineas)
 
 
+class TestBuscarCaras(unittest.TestCase):
+    def test_dos_escalas_y_margen(self):
+        """La posición se devuelve en píxeles de la imagen original."""
+        from unittest import mock
+        try:
+            import numpy as np
+            import cv2  # noqa: F401
+        except ImportError:
+            self.skipTest("OpenCV no está instalado")
+        detector = mock.Mock()
+        detector.detect.side_effect = [(0, None), (0, np.array([[200, 100, 40, 80] + [0] * 11], dtype=np.float32))]
+        with mock.patch.object(aa, "detector_caras", return_value=detector):
+            caras = aa.buscar_caras(np.zeros((500, 1000, 3), np.uint8))
+        escalas = sorted(c.args[0][0] / 1000 for c in detector.setInputSize.call_args_list)
+        self.assertEqual(escalas, [0.64, 2])
+        escala = detector.setInputSize.call_args_list[1].args[0][0] / 1000
+        for real, esperado in zip(caras[0], (190, 80, 250, 200)):
+            self.assertAlmostEqual(real, esperado / escala, places=3)
+
+    @unittest.skipUnless(aa.detector_caras(), "falta el modelo de caras")
+    def test_texto_sin_caras(self):
+        import cv2
+        import numpy as np
+        for tam in (14, 40):
+            im = cv2.imdecode(np.frombuffer(captura(["Informe (8:) O_o", "GGQQ 8888 @ & %"], tam), np.uint8), 1)
+            self.assertEqual(aa.buscar_caras(im), [])
+
+
 class TestSeguridadConversion(unittest.TestCase):
     def test_imagenes_fuera_del_documento(self):
         with tempfile.TemporaryDirectory() as d:
@@ -838,6 +868,11 @@ def pixeles_rojos(datos: bytes) -> int:
 
 class TestTaparImagenes(unittest.TestCase):
     def setUp(self):
+        # Sin fotos reales en el repositorio: las caras las da un detector simulado
+        from unittest import mock
+        parche = mock.patch.object(aa, "buscar_caras", return_value=[])
+        self.caras = parche.start()
+        self.addCleanup(parche.stop)
         self.tmp = Path(tempfile.mkdtemp(prefix="test_tapar_"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.anon = aa.Anonimizador({"A123": "Juan Pérez García"}, False)
@@ -923,7 +958,25 @@ class TestTaparImagenes(unittest.TestCase):
                 self.assertEqual(Image.open(io.BytesIO(copia)).format, formato)
                 self.assertEqual(pixeles_rojos(copia), 0)
 
-    @unittest.skipUnless(_hay_ocr(), "RapidOCR no está instalado")
+    def test_caras_en_gris(self):
+        import numpy as np
+        from PIL import Image
+        self.caras.return_value = [(10, 10, 30, 40), (90, 50, 130, 99)]      # la segunda se sale de la imagen
+        im = np.full((80, 100, 3), 255, np.uint8)
+        b = io.BytesIO()
+        Image.fromarray(im).save(b, "PNG")
+        copia = Image.open(io.BytesIO(aa.Tapado(self.anon, self.tmp, 20)._tapar(b.getvalue(), im, [])[1]))
+        self.assertEqual([copia.getpixel(p) for p in ((20, 20), (99, 79), (60, 20))],
+                         [(128, 128, 128), (128, 128, 128), (255, 255, 255)])
+
+    def test_si_falla_el_detector_no_se_copia(self):
+        self.caras.side_effect = RuntimeError
+        t = aa.Tapado(self.anon, self.tmp, 20)
+        t.guardar(b"x", imagen_con_nombre("", "Juan", ""), None, [])
+        self.assertEqual(t.enlazar("texto", b"x", False).enlace, "")
+        self.assertEqual(list(self.tmp.rglob("*.png")), [])
+
+    @unittest.skipUnless(_hay_ocr() and aa.MODELO_CARAS.is_file(), "falta RapidOCR o el modelo de caras")
     def test_programa_completo(self):
         p = Programa()
         self.addCleanup(p.borrar)

@@ -73,6 +73,8 @@ if errorlevel 1 (
 rem El OCR va aparte: si no hay version para este Python, el resto funciona igual
 %PYCMD% -m pip install --user --upgrade --disable-pip-version-check --no-warn-script-location -q rapidocr onnxruntime
 if errorlevel 1 echo       [!] No se pudo instalar el OCR: no se leeran imagenes ni PDF escaneados.
+%PYCMD% "%SRC%descargar_caras.py"
+if errorlevel 1 echo       [!] No se pudo descargar el detector de caras: no se podran guardar imagenes tapadas.
 echo       Componentes instalados.
 echo.
 
