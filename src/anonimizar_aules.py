@@ -726,57 +726,62 @@ class Tapado:
         self.anon, self.margen = anon, margen / 100
         self.carpeta = salida / L("imagenes")
         self.codigo, self.n, self.total = "", 0, 0
-        self.leidas = {}                  # huella -> (texto, extensión, imagen tapada)
+        self.copias = {}                  # huella -> primera copia de esa imagen
 
     def alumno(self, codigo: str):
         self.codigo, self.n = codigo, 0
 
-    def __call__(self, datos: bytes):
-        """Devuelve el texto de la imagen, o None si no se ha podido guardar la copia."""
-        huella = hashlib.sha256(datos).digest()
+    def _siguiente(self, ext: str) -> Path:
+        self.carpeta.mkdir(exist_ok=True)
+        self.n += 1
+        self.total += 1
+        return self.carpeta / f"{self.codigo}-img-{self.n:03d}{ext}"
+
+    def guardar(self, huella: bytes, datos: bytes, im, lineas):
+        """Tapa la imagen ya leída. Si algo falla, no se copia."""
         try:
-            if huella not in self.leidas:
-                self.leidas[huella] = self._tapar(datos)
-            texto, ext, copia = self.leidas[huella]
-            self.n += 1
-            self.total += 1
-            self.carpeta.mkdir(exist_ok=True)
-            nombre = f"{self.codigo}-img-{self.n:03d}.{ext}"
-            (self.carpeta / nombre).write_bytes(copia)
-        except Exception:  # noqa: BLE001  -> ante la duda, la imagen no se copia
-            return None
+            ext, copia = self._tapar(datos, im, lineas)
+            self.copias[huella] = ruta = self._siguiente(ext)
+            ruta.write_bytes(copia)
+        except Exception:  # noqa: BLE001
+            self.copias.pop(huella, None)
+
+    def enlazar(self, texto: str, huella: bytes, repetida: bool) -> str:
+        """El texto de la imagen, con el enlace a su copia si la hay."""
+        ruta = self.copias.get(huella)
+        if ruta and repetida:
+            ruta = Path(shutil.copy(ruta, self._siguiente(ruta.suffix)))
         leido = Leido(texto)
-        leido.enlace = f"\n![]({self.carpeta.name}/{nombre})\n"
+        if ruta:
+            leido.enlace = f"\n![]({self.carpeta.name}/{ruta.name})\n"
         return leido
 
-    def _tapar(self, datos: bytes):
-        from PIL import Image, ImageDraw, ImageFont, ImageOps
-        original = Image.open(io.BytesIO(datos))
-        formato = original.format
-        girada = ImageOps.exif_transpose(original).convert("RGBA")
-        # Imagen nueva sobre fondo blanco: sin metadatos (autor, GPS) ni contenido transparente
-        im = Image.new("RGB", girada.size, "white")
-        im.paste(girada, mask=girada)
-        # text_score=0: también se miran las líneas que el OCR lee con poca seguridad
-        r = motor_ocr()(im, text_score=0.0, return_word_box=True, return_single_char_box=True)
-        txts = r.txts or ()
-        texto = "\n".join(t for t, sc in zip(txts, r.scores or ()) if sc >= 0.5).strip()
+    def _tapar(self, datos: bytes, im, lineas):
+        """(extensión, imagen tapada). Se dibuja sobre lo que ha leído el OCR: ya va
+        enderezado y sin metadatos (autor, GPS) ni transparencias."""
+        from PIL import Image, ImageDraw, ImageFont
+        formato = Image.open(io.BytesIO(datos)).format
+        if formato == "MPO":                             # fotos de algunos móviles
+            formato = "JPEG"
+        elif formato not in ("JPEG", "GIF", "BMP", "TIFF", "WEBP"):
+            formato = "PNG"
+        im = Image.fromarray(im[:, :, ::-1])
         dibujo = ImageDraw.Draw(im)
-        for i, linea in enumerate(txts):
-            for ini, fin, rotulo in self._sensibles(linea):
-                x0, y0, x1, y1 = self._caja(linea, ini, fin, r.boxes[i], r.word_results[i])
-                m = (y1 - y0) * self.margen
-                caja = (x0 - m, y0 - m, x1 + m, y1 + m)
-                dibujo.rectangle(caja, fill="white")
-                tam = max(int((y1 - y0) * 0.7), 6)
-                ancho = dibujo.textlength(rotulo, font=ImageFont.load_default(tam))
-                if ancho > x1 - x0:                      # que el código quepa
-                    tam = max(int(tam * (x1 - x0) / ancho), 6)
-                dibujo.text(((x0 + x1) / 2, (y0 + y1) / 2), rotulo, fill="black",
-                            font=ImageFont.load_default(tam), anchor="mm")
+        for caja, lecturas in lineas:
+            for texto, _, letras in lecturas:
+                for ini, fin, rotulo in self._sensibles(texto):
+                    x0, y0, x1, y1 = self._caja(texto, ini, fin, caja, letras)
+                    m = min(x1 - x0, y1 - y0) * self.margen
+                    dibujo.rectangle((x0 - m, y0 - m, x1 + m, y1 + m), fill="white")
+                    tam = max(int((y1 - y0) * 0.7), 6)
+                    largo = dibujo.textlength(rotulo, font=ImageFont.load_default(tam))
+                    if largo > x1 - x0:                  # que el código quepa
+                        tam = max(int(tam * (x1 - x0) / largo), 6)
+                    dibujo.text(((x0 + x1) / 2, (y0 + y1) / 2), rotulo, fill="black",
+                                font=ImageFont.load_default(tam), anchor="mm")
         salida = io.BytesIO()
         im.save(salida, format=formato)
-        return texto, "jpg" if formato == "JPEG" else formato.lower(), salida.getvalue()
+        return "." + {"JPEG": "jpg"}.get(formato, formato.lower()), salida.getvalue()
 
     def _sensibles(self, linea: str):
         """Trozos de la línea que el anonimizador cambia: [(inicio, fin, rótulo)]"""
@@ -796,38 +801,37 @@ class Tapado:
     def _caja(linea: str, ini: int, fin: int, caja_linea, letras):
         """Rectángulo de linea[ini:fin]. Si las posiciones de las letras no cuadran
         con el texto, la línea entera."""
-        xs, ys = [p[0] for p in caja_linea], [p[1] for p in caja_linea]
-        x0, x1 = min(xs), max(xs)
+        xs, ys = zip(*caja_linea)
         if [c for c, _, _ in letras] == [c for c in linea if not c.isspace()]:
             antes = sum(not c.isspace() for c in linea[:ini])
             dentro = sum(not c.isspace() for c in linea[ini:fin])
-            puntos = [p[0] for _, _, caja in letras[antes:antes + dentro] for p in caja]
-            if puntos:
-                x0, x1 = min(puntos), max(puntos)
-        return float(x0), float(min(ys)), float(x1), float(max(ys))
+            puntos = [p for _, _, caja in letras[antes:antes + dentro] for p in caja]
+            if puntos and sentido(letras) in (1, 3):     # línea vertical en una imagen derecha
+                ys = [y for _, y in puntos]
+            elif puntos:
+                xs = [x for x, _ in puntos]
+        return float(min(xs)), float(min(ys)), float(max(xs)), float(max(ys))
 
 
 def ocr_imagen(datos: bytes) -> str:
     """Texto de una imagen (bytes). Cadena vacía si no hay texto o no hay OCR."""
     if not USAR_OCR or len(datos) < 2000:          # iconos y adornos: se ignoran
         return ""
-    if TAPADO:
-        leido = TAPADO(datos)
-        if leido is not None:                      # si no hay copia, al menos el texto
-            return leido
     huella = hashlib.sha256(datos).digest()
-    if huella in _LEIDAS:
-        return _LEIDAS[huella]
-    motor = motor_ocr()
-    if motor is None:
-        return ""
-    try:
-        _, lineas = leer_imagen(motor, datos)
-        txts = [lecturas[0][0] for _, lecturas in lineas if lecturas[0][1] >= 0.5]
-        _LEIDAS[huella] = "\n".join(txts).strip()
-        return _LEIDAS[huella]
-    except Exception:  # noqa: BLE001
-        return ""
+    repetida = huella in _LEIDAS
+    if not repetida:
+        motor = motor_ocr()
+        if motor is None:
+            return ""
+        try:
+            im, lineas = leer_imagen(motor, datos)
+            txts = [lecturas[0][0] for _, lecturas in lineas if lecturas[0][1] >= 0.5]
+            _LEIDAS[huella] = "\n".join(txts).strip()
+        except Exception:  # noqa: BLE001
+            return ""
+        if TAPADO:
+            TAPADO.guardar(huella, datos, im, lineas)
+    return TAPADO.enlazar(_LEIDAS[huella], huella, repetida) if TAPADO else _LEIDAS[huella]
 
 
 def bloque_ocr(texto: str, titulo: str = L("Imagen")) -> str:
