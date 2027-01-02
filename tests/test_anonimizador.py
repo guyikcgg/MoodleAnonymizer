@@ -35,6 +35,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "src"))
 
 import anonimizar_aules as aa  # noqa: E402
+import ocr  # noqa: E402
 import preparar_notas as pn    # noqa: E402
 
 NODE = shutil.which("node")
@@ -752,19 +753,19 @@ def captura(lineas, tam=24, giro=0) -> bytes:
 class TestSentidoDelTexto(unittest.TestCase):
     def test_girar(self):
         # esquina superior derecha de una imagen de 30x10: tras un cuarto de vuelta, la superior izquierda
-        self.assertEqual(aa.girar([(30, 0)], 1, 30, 10), [(0, 0)])
-        self.assertEqual(aa.girar([(5, 2)], 4, 30, 10), [(5, 2)])
+        self.assertEqual(ocr.girar([(30, 0)], 1, 30, 10), [(0, 0)])
+        self.assertEqual(ocr.girar([(5, 2)], 4, 30, 10), [(5, 2)])
 
     def test_mayoria(self):
         def linea(k, conf=0.9):
-            letras = [("a", 1, aa.girar([(0, 0)], k, 9, 9)), ("b", 1, aa.girar([(5, 0)], k, 9, 9))]
+            letras = [("a", 1, ocr.girar([(0, 0)], k, 9, 9)), ("b", 1, ocr.girar([(5, 0)], k, 9, 9))]
             return [], [("ab", conf, letras)]
         # girar los puntos k cuartos deja el texto a falta de 4-k para estar derecho
-        self.assertEqual(aa.mayoritario([linea(0), linea(0), linea(2)]), (0, True))
-        self.assertEqual(aa.mayoritario([linea(1), linea(1), linea(0)]), (3, True))
-        self.assertEqual(aa.mayoritario([linea(0, 0.6), linea(2, 0.9)]), (2, False))
-        self.assertEqual(aa.mayoritario([linea(0)]), (0, False))
-        self.assertEqual(aa.mayoritario([]), (0, True))
+        self.assertEqual(ocr.mayoritario([linea(0), linea(0), linea(2)]), (0, True))
+        self.assertEqual(ocr.mayoritario([linea(1), linea(1), linea(0)]), (3, True))
+        self.assertEqual(ocr.mayoritario([linea(0, 0.6), linea(2, 0.9)]), (2, False))
+        self.assertEqual(ocr.mayoritario([linea(0)]), (0, False))
+        self.assertEqual(ocr.mayoritario([]), (0, True))
 
     @unittest.skipUnless(_hay_ocr(), "RapidOCR no está instalado")
     def test_linea_que_rapidocr_lee_del_reves(self):

@@ -371,6 +371,8 @@ anonimizador-moodle/
 ├── src/                     Código común (Python)
 │   ├── anonimizar_aules.py
 │   ├── preparar_notas.py
+│   ├── ocr.py               Lectura de imágenes con RapidOCR
+│   ├── tapar_imagenes.py    Copias de las imágenes con los datos tapados
 │   ├── palabras_comunes.py  Palabras corrientes del inglés, para no confundirlas con usuarios
 │   └── idioma.py, textos_en.py   Idioma y textos en inglés
 ├── windows-en/, linux-en/   Lo mismo en inglés: se generan con crear_instaladores_en.py
