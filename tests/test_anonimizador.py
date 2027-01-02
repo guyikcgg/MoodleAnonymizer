@@ -731,11 +731,53 @@ class TestOCRRepetidas(unittest.TestCase):
     def test_una_sola_lectura_por_imagen(self):
         from unittest import mock
         motor = mock.Mock()
-        motor.return_value.txts, motor.return_value.scores = ("hola",), (0.9,)
         with mock.patch.object(aa, "motor_ocr", return_value=motor), \
+             mock.patch.object(aa, "leer_imagen", return_value=(None, [([], [("hola", 0.9, [])])])) as leer, \
              mock.patch.object(aa, "USAR_OCR", True), mock.patch.dict(aa._LEIDAS, clear=True):
             self.assertEqual([aa.ocr_imagen(x * 3000) for x in (b"a", b"a", b"b")], ["hola"] * 3)
-        self.assertEqual(motor.call_count, 2)
+        self.assertEqual(leer.call_count, 2)
+
+
+def captura(lineas, tam=24, giro=0) -> bytes:
+    from PIL import Image, ImageDraw, ImageFont
+    fuente = ImageFont.load_default(tam)
+    im = Image.new("RGB", (int(max(fuente.getlength(l) for l in lineas)) + 60, tam * 2 * len(lineas) + 20), "white")
+    for i, l in enumerate(lineas):
+        ImageDraw.Draw(im).text((30, 15 + tam * 2 * i), l, font=fuente, fill="black")
+    b = io.BytesIO()
+    im.rotate(giro, expand=True).save(b, "PNG")
+    return b.getvalue()
+
+
+class TestSentidoDelTexto(unittest.TestCase):
+    def test_girar(self):
+        # esquina superior derecha de una imagen de 30x10: tras un cuarto de vuelta, la superior izquierda
+        self.assertEqual(aa.girar([(30, 0)], 1, 30, 10), [(0, 0)])
+        self.assertEqual(aa.girar([(5, 2)], 4, 30, 10), [(5, 2)])
+
+    def test_mayoria(self):
+        def linea(k, conf=0.9):
+            letras = [("a", 1, aa.girar([(0, 0)], k, 9, 9)), ("b", 1, aa.girar([(5, 0)], k, 9, 9))]
+            return [], [("ab", conf, letras)]
+        # girar los puntos k cuartos deja el texto a falta de 4-k para estar derecho
+        self.assertEqual(aa.mayoritario([linea(0), linea(0), linea(2)]), (0, True))
+        self.assertEqual(aa.mayoritario([linea(1), linea(1), linea(0)]), (3, True))
+        self.assertEqual(aa.mayoritario([linea(0, 0.6), linea(2, 0.9)]), (2, False))
+        self.assertEqual(aa.mayoritario([linea(0)]), (0, False))
+        self.assertEqual(aa.mayoritario([]), (0, True))
+
+    @unittest.skipUnless(_hay_ocr(), "RapidOCR no está instalado")
+    def test_linea_que_rapidocr_lee_del_reves(self):
+        # con este tamaño y esta letra, RapidOCR la daba por girada: "l- sl $~:nunqnzeduen"
+        datos = captura(["juanperez@ubuntu:~$ ls -la"], tam=18)
+        self.assertIn("juanperez@ubuntu", aa.ocr_imagen(datos))
+
+    @unittest.skipUnless(_hay_ocr(), "RapidOCR no está instalado")
+    def test_capturas_giradas(self):
+        lineas = ["Primera linea del trabajo", "Alumno: Juan Perez", "total 48", "Ultima linea del trabajo"]
+        for giro in (0, 90, 180, 270):
+            with self.subTest(giro=giro):
+                self.assertEqual(aa.ocr_imagen(captura(lineas, giro=giro)).splitlines(), lineas)
 
 
 class TestSeguridadConversion(unittest.TestCase):
