@@ -109,7 +109,7 @@ When it helps, in a secondary school or a university:
 
 Sometimes something that is not a face is covered (we have seen it with photos of galaxies): when in doubt, it covers.
 
-Faces are found on your computer with [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (MIT license, 230 KB). It only locates them: it does not recognize anyone. The installer downloads it, just like the OCR; if you use the code from the repository, run `python src/descargar_caras.py` once.
+Faces are found on your computer with [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (MIT license, 230 KB). It only locates them: it does not recognize anyone. It comes with the program: nothing else to download.
 
 ### Known limitations
 
@@ -342,7 +342,7 @@ Cuándo ayuda, en un instituto o una universidad:
 
 Alguna vez tapa algo que no es una cara (nos ha pasado con fotos de galaxias): ante la duda, tapa.
 
-Las caras se buscan en tu ordenador con [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (licencia MIT, 230 KB). Solo las localiza: no reconoce a nadie. Lo descarga el instalador, igual que el OCR; si usas el código del repositorio, ejecuta una vez `python src/descargar_caras.py`.
+Las caras se buscan en tu ordenador con [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (licencia MIT, 230 KB). Solo las localiza: no reconoce a nadie. Viene con el programa: no hay que descargar nada más.
 
 ### Limitaciones conocidas
 
@@ -407,7 +407,7 @@ anonimizador-moodle/
 │   ├── preparar_notas.py
 │   ├── ocr.py               Lectura de imágenes con RapidOCR
 │   ├── tapar_imagenes.py    Copias de las imágenes con los datos tapados
-│   ├── descargar_caras.py   Descarga el modelo que localiza caras (lo usa el instalador)
+│   ├── deteccion_facial.py  Localiza las caras (modelo en deteccion_facial.onnx)
 │   ├── palabras_comunes.py  Palabras corrientes del inglés, para no confundirlas con usuarios
 │   └── idioma.py, textos_en.py   Idioma y textos en inglés
 ├── windows-en/, linux-en/   Lo mismo en inglés: se generan con crear_instaladores_en.py
@@ -437,6 +437,25 @@ anonimizador-moodle/
 Los lanzadores funcionan igual desde el repositorio (buscan el código en `../src`) que desde el ZIP de la release (lo buscan en su misma carpeta).
 
 **Para publicar una versión nueva:** cambia `__version__` en los dos archivos de `src/` y ejecuta `python3 herramientas/crear_releases.py`. Los cuatro ZIP (español e inglés) aparecen en `dist/`, listos para adjuntarlos a la release.
+
+### Decisiones técnicas
+
+**Detector de caras: YuNet en lugar de un paquete de Python más conocido.** Comparado con [`uniface`](https://pypi.org/project/uniface/) 4.7.0 (detector RetinaFace), que se instala con pip:
+
+| | YuNet | uniface, modelo ligero (mnet025) | uniface, modelo por defecto (mnet_v2) |
+| --- | --- | --- | --- |
+| Tamaño del modelo | 0,2 MB | 1,7 MB | 12,5 MB |
+| Instalación, además del OCR | nada | unos 320 MB | unos 320 MB |
+| Tiempo por captura de 1920 × 1080 | 0,32 s | 0,84 s | 2,34 s |
+| Caras de 25 px encontradas, de 100 | 93 | 74 | 92 |
+
+- YuNet usa el OpenCV que ya instala RapidOCR. `uniface` añade SciPy y un segundo paquete de OpenCV, que escribe en la misma carpeta que el primero.
+- `uniface` descarga el modelo la primera vez que se usa, no al instalarlo: haría falta conexión en ese momento.
+- También se descartaron, sin medirlos, MediaPipe (el paquete no incluye el modelo y añade muchas dependencias), MTCNN (necesita TensorFlow) y `face_recognition` (necesita dlib, que no publica paquetes ya compilados en PyPI).
+
+Medido en enero de 2027 en un solo equipo Linux, sin tarjeta gráfica, buscando a las dos escalas que usa el programa. Las caras son recortes de LFW (los de scikit-image) sobre un fondo liso: sirve para comparar, no como tasa de acierto con entregas reales.
+
+**El modelo está en el repositorio**, aunque sea un binario. Ningún paquete de pip encontrado trae YuNet, y descargarlo en el instalador obligaba a mantener código propio en los cuatro instaladores y a tener conexión. Son 230 KB que no cambian, y la versión web ya hace lo mismo con los modelos de Tesseract (`docs/vendor`). Procede de [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet); SHA-256: `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`.
 
 ### Contribuir
 
