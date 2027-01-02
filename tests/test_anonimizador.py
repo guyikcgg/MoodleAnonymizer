@@ -35,6 +35,9 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "src"))
 
 import anonimizar_aules as aa  # noqa: E402
+import deteccion_facial as df  # noqa: E402
+import ocr  # noqa: E402
+import tapar_imagenes  # noqa: E402
 import preparar_notas as pn    # noqa: E402
 
 NODE = shutil.which("node")
@@ -461,8 +464,8 @@ class Programa:
         self.src.mkdir()
         for f in (RAIZ / "src").glob("*.py"):
             shutil.copy(f, self.src)
-        if aa.MODELO_CARAS.is_file():
-            shutil.copy(aa.MODELO_CARAS, self.src)
+        if df.MODELO_CARAS.is_file():
+            shutil.copy(df.MODELO_CARAS, self.src)
         self.trabajo = self.dir / "Descargas"
         self.trabajo.mkdir()
 
@@ -754,19 +757,19 @@ def captura(lineas, tam=24, giro=0) -> bytes:
 class TestSentidoDelTexto(unittest.TestCase):
     def test_girar(self):
         # esquina superior derecha de una imagen de 30x10: tras un cuarto de vuelta, la superior izquierda
-        self.assertEqual(aa.girar([(30, 0)], 1, 30, 10), [(0, 0)])
-        self.assertEqual(aa.girar([(5, 2)], 4, 30, 10), [(5, 2)])
+        self.assertEqual(ocr.girar([(30, 0)], 1, 30, 10), [(0, 0)])
+        self.assertEqual(ocr.girar([(5, 2)], 4, 30, 10), [(5, 2)])
 
     def test_mayoria(self):
         def linea(k, conf=0.9):
-            letras = [("a", 1, aa.girar([(0, 0)], k, 9, 9)), ("b", 1, aa.girar([(5, 0)], k, 9, 9))]
+            letras = [("a", 1, ocr.girar([(0, 0)], k, 9, 9)), ("b", 1, ocr.girar([(5, 0)], k, 9, 9))]
             return [], [("ab", conf, letras)]
         # girar los puntos k cuartos deja el texto a falta de 4-k para estar derecho
-        self.assertEqual(aa.mayoritario([linea(0), linea(0), linea(2)]), (0, True))
-        self.assertEqual(aa.mayoritario([linea(1), linea(1), linea(0)]), (3, True))
-        self.assertEqual(aa.mayoritario([linea(0, 0.6), linea(2, 0.9)]), (2, False))
-        self.assertEqual(aa.mayoritario([linea(0)]), (0, False))
-        self.assertEqual(aa.mayoritario([]), (0, True))
+        self.assertEqual(ocr.mayoritario([linea(0), linea(0), linea(2)]), (0, True))
+        self.assertEqual(ocr.mayoritario([linea(1), linea(1), linea(0)]), (3, True))
+        self.assertEqual(ocr.mayoritario([linea(0, 0.6), linea(2, 0.9)]), (2, False))
+        self.assertEqual(ocr.mayoritario([linea(0)]), (0, False))
+        self.assertEqual(ocr.mayoritario([]), (0, True))
 
     @unittest.skipUnless(_hay_ocr(), "RapidOCR no está instalado")
     def test_linea_que_rapidocr_lee_del_reves(self):
@@ -793,21 +796,21 @@ class TestBuscarCaras(unittest.TestCase):
             self.skipTest("OpenCV no está instalado")
         detector = mock.Mock()
         detector.detect.side_effect = [(0, None), (0, np.array([[200, 100, 40, 80] + [0] * 11], dtype=np.float32))]
-        with mock.patch.object(aa, "detector_caras", return_value=detector):
-            caras = aa.buscar_caras(np.zeros((500, 1000, 3), np.uint8))
+        with mock.patch.object(df, "detector_caras", return_value=detector):
+            caras = df.buscar_caras(np.zeros((500, 1000, 3), np.uint8))
         escalas = sorted(c.args[0][0] / 1000 for c in detector.setInputSize.call_args_list)
         self.assertEqual(escalas, [0.64, 2])
         escala = detector.setInputSize.call_args_list[1].args[0][0] / 1000
         for real, esperado in zip(caras[0], (190, 80, 250, 200)):
             self.assertAlmostEqual(real, esperado / escala, places=3)
 
-    @unittest.skipUnless(aa.detector_caras(), "falta el modelo de caras")
+    @unittest.skipUnless(df.detector_caras(), "falta el modelo de caras")
     def test_texto_sin_caras(self):
         import cv2
         import numpy as np
         for tam in (14, 40):
             im = cv2.imdecode(np.frombuffer(captura(["Informe (8:) O_o", "GGQQ 8888 @ & %"], tam), np.uint8), 1)
-            self.assertEqual(aa.buscar_caras(im), [])
+            self.assertEqual(df.buscar_caras(im), [])
 
 
 class TestSeguridadConversion(unittest.TestCase):
@@ -870,7 +873,7 @@ class TestTaparImagenes(unittest.TestCase):
     def setUp(self):
         # Sin fotos reales en el repositorio: las caras las da un detector simulado
         from unittest import mock
-        parche = mock.patch.object(aa, "buscar_caras", return_value=[])
+        parche = mock.patch.object(tapar_imagenes, "buscar_caras", return_value=[])
         self.caras = parche.start()
         self.addCleanup(parche.stop)
         self.tmp = Path(tempfile.mkdtemp(prefix="test_tapar_"))
@@ -976,7 +979,7 @@ class TestTaparImagenes(unittest.TestCase):
         self.assertEqual(t.enlazar("texto", b"x", False).enlace, "")
         self.assertEqual(list(self.tmp.rglob("*.png")), [])
 
-    @unittest.skipUnless(_hay_ocr() and aa.MODELO_CARAS.is_file(), "falta RapidOCR o el modelo de caras")
+    @unittest.skipUnless(_hay_ocr() and df.MODELO_CARAS.is_file(), "falta RapidOCR o el modelo de caras")
     def test_programa_completo(self):
         p = Programa()
         self.addCleanup(p.borrar)

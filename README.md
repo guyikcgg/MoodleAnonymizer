@@ -405,6 +405,8 @@ anonimizador-moodle/
 ├── src/                     Código común (Python)
 │   ├── anonimizar_aules.py
 │   ├── preparar_notas.py
+│   ├── ocr.py               Lectura de imágenes con RapidOCR
+│   ├── tapar_imagenes.py    Copias de las imágenes con los datos tapados
 │   ├── descargar_caras.py   Descarga el modelo que localiza caras (lo usa el instalador)
 │   ├── palabras_comunes.py  Palabras corrientes del inglés, para no confundirlas con usuarios
 │   └── idioma.py, textos_en.py   Idioma y textos en inglés
