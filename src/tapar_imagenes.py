@@ -26,7 +26,7 @@ class Tapado:
         self.anon, self.margen = anon, margen / 100
         self.carpeta = salida / L("imagenes")
         self.codigo, self.n, self.total = "", 0, 0
-        self.copias = {}                  # huella -> primera copia de esa imagen
+        self.copias = {}                  # huella -> última copia de esa imagen
 
     def alumno(self, codigo: str):
         self.codigo, self.n = codigo, 0
@@ -46,11 +46,12 @@ class Tapado:
         except Exception:  # noqa: BLE001
             self.copias.pop(huella, None)
 
-    def enlazar(self, texto: str, huella: bytes, repetida: bool) -> str:
-        """El texto de la imagen, con el enlace a su copia si la hay."""
+    def enlazar(self, texto: str, huella: bytes) -> str:
+        """El texto de la imagen, con el enlace a su copia si la hay. Las imágenes
+        idénticas de un alumno comparten copia; otro alumno tiene la suya."""
         ruta = self.copias.get(huella)
-        if ruta and repetida:
-            ruta = Path(shutil.copy(ruta, self._siguiente(ruta.suffix)))
+        if ruta and not ruta.name.startswith(f"{self.codigo}-"):
+            self.copias[huella] = ruta = Path(shutil.copy(ruta, self._siguiente(ruta.suffix)))
         leido = Leido(texto)
         if ruta:
             leido.enlace = f"\n![]({self.carpeta.name}/{ruta.name})\n"

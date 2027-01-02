@@ -86,7 +86,7 @@ It installs Python if needed (Windows) and its components (about 300 MB), and cr
 `--tapar-imagenes` (experimental, off by default) also saves a copy of each image read with OCR, for submissions that cannot be graded from the text alone: a diagram, a network topology, a screenshot of a program.
 
 - It draws a white rectangle with the student's code over the same data that is replaced in the text: names, usernames, emails, ID and phone numbers.
-- The copies go in the `images` folder (`A123-img-001.jpg`, `A123-img-002.png`…) and the Markdown links to each one, next to its text. They carry no metadata (author, GPS). If an image cannot be covered, it is not copied.
+- The copies go in the `images` folder (`A123-img-001.jpg`, `A123-img-002.png`…) and the Markdown links to each one, next to its text. An image repeated in a student's submission, such as a letterhead, is saved once and linked every time it appears. They carry no metadata (author, GPS). If an image cannot be covered, it is not copied.
 - Screenshots rotated 90, 180 or 270 degrees are saved upright.
 - Add `--ocr-todas` to include the images on PDF pages that have text.
 - `--margen-tapado N` (advanced, 20 by default) makes each rectangle N% of the text height larger. Raise it if part of a letter shows; lower it if it covers the text next to it.
@@ -302,7 +302,7 @@ Al empezar, el programa pregunta si se anonimizan también las imágenes y los P
 `--tapar-imagenes` (en pruebas, desactivado por defecto) guarda además una copia de cada imagen leída con OCR, para las entregas que no se pueden corregir solo con el texto: un esquema, una topología de red, la captura de un programa.
 
 - Dibuja un rectángulo blanco con el código del alumno sobre los mismos datos que se sustituyen en el texto: nombres, usuarios, emails, DNI y teléfonos.
-- Las copias van a la carpeta `imagenes` (`A123-img-001.jpg`, `A123-img-002.png`…) y el Markdown enlaza cada una junto a su texto. No llevan metadatos (autor, GPS). Si una imagen no se puede tapar, no se copia.
+- Las copias van a la carpeta `imagenes` (`A123-img-001.jpg`, `A123-img-002.png`…) y el Markdown enlaza cada una junto a su texto. Una imagen repetida en la entrega de un alumno, como un membrete, se guarda una sola vez y se enlaza cada vez que aparece. No llevan metadatos (autor, GPS). Si una imagen no se puede tapar, no se copia.
 - Las capturas giradas 90, 180 o 270 grados se guardan derechas.
 - Añade `--ocr-todas` para incluir las imágenes de las páginas de PDF con texto.
 - `--margen-tapado N` (avanzado, 20 por defecto) agranda cada rectángulo un N% de la altura del texto. Súbelo si asoma parte de una letra; bájalo si tapa el texto de al lado.

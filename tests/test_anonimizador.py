@@ -899,9 +899,14 @@ class TestTaparImagenes(unittest.TestCase):
              mock.patch.object(aa, "leer_imagen", wraps=aa.leer_imagen) as leer:
             md = [aa.bloque_ocr(aa.ocr_imagen(datos)) for _ in range(2)]           # la segunda es repetida
             self.assertEqual(leer.call_count, 1)
-            for n, bloque in enumerate(md, 1):
+            for bloque in md:                                                      # mismo enlace las dos veces
                 self.assertIn("Alumno", bloque)
-                self.assertIn(f"![](imagenes/A123-img-00{n}.png)", bloque)
+                self.assertIn("![](imagenes/A123-img-001.png)", bloque)
+            tapado.alumno("A456")                                                  # otro alumno: su propia copia
+            for _ in range(2):
+                self.assertIn("![](imagenes/A456-img-001.png)", aa.bloque_ocr(aa.ocr_imagen(datos)))
+            self.assertEqual(leer.call_count, 1)
+            self.assertEqual(tapado.total, 2)
             # si la copia falla, queda el texto sin enlace y tampoco se lee otra vez
             with mock.patch.object(tapado, "_tapar", side_effect=OSError):
                 bloque = aa.bloque_ocr(aa.ocr_imagen(imagen_con_nombre("Alumna: ", "Juan Pérez García", "")))
@@ -952,7 +957,8 @@ class TestTaparImagenes(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
         md = next(salida.glob("A*.md"))
         copias = sorted((salida / "imagenes").iterdir())
-        self.assertEqual([c.name for c in copias], [f"{md.stem}-img-001.png", f"{md.stem}-img-002.png"])
+        self.assertEqual([c.name for c in copias], [f"{md.stem}-img-001.png"])      # la misma en los dos archivos
+        self.assertEqual(md.read_text(encoding="utf-8").count(f"![](imagenes/{copias[0].name})"), 2)
         for c in copias:
             self.assertIn(f"![](imagenes/{c.name})", md.read_text(encoding="utf-8"))
             self.assertEqual(pixeles_rojos(c.read_bytes()), 0)
