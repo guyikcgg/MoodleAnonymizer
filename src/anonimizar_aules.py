@@ -612,8 +612,7 @@ def ocr_imagen(datos: bytes) -> str:
     if not USAR_OCR or len(datos) < 2000:          # iconos y adornos: se ignoran
         return ""
     huella = hashlib.sha256(datos).digest()
-    repetida = huella in _LEIDAS
-    if not repetida:
+    if huella not in _LEIDAS:
         motor = motor_ocr()
         if motor is None:
             return ""
@@ -625,7 +624,7 @@ def ocr_imagen(datos: bytes) -> str:
             return ""
         if TAPADO:
             TAPADO.guardar(huella, datos, im, lineas)
-    return TAPADO.enlazar(_LEIDAS[huella], huella, repetida) if TAPADO else _LEIDAS[huella]
+    return TAPADO.enlazar(_LEIDAS[huella], huella) if TAPADO else _LEIDAS[huella]
 
 
 def bloque_ocr(texto: str, titulo: str = L("Imagen")) -> str:
