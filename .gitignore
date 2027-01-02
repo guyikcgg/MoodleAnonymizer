@@ -15,9 +15,6 @@ __pycache__/
 *.pyc
 .venv/
 
-# Modelo de caras: lo descarga el instalador
-src/caras.onnx
-
 # Releases generadas
 dist/
 

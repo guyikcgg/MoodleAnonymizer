@@ -2,10 +2,13 @@
 """
 Localiza las caras de una imagen con YuNet, en este ordenador. Solo dice dónde están:
 no reconoce a nadie. Lo usa tapar_imagenes.py.
+
+deteccion_facial.onnx es el modelo face_detection_yunet_2023mar.onnx de OpenCV Zoo
+(licencia MIT). Por qué YuNet y por qué está en el repositorio: README, «Decisiones técnicas».
 """
 from pathlib import Path
 
-MODELO_CARAS = Path(__file__).resolve().parent / "caras.onnx"     # lo descarga el instalador: descargar_caras.py
+MODELO_CARAS = Path(__file__).resolve().with_suffix(".onnx")
 _DETECTOR = None
 
 

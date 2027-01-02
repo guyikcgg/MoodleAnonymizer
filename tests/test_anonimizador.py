@@ -464,8 +464,7 @@ class Programa:
         self.src.mkdir()
         for f in (RAIZ / "src").glob("*.py"):
             shutil.copy(f, self.src)
-        if df.MODELO_CARAS.is_file():
-            shutil.copy(df.MODELO_CARAS, self.src)
+        shutil.copy(df.MODELO_CARAS, self.src)
         self.trabajo = self.dir / "Descargas"
         self.trabajo.mkdir()
 
@@ -804,7 +803,7 @@ class TestBuscarCaras(unittest.TestCase):
         for real, esperado in zip(caras[0], (190, 80, 250, 200)):
             self.assertAlmostEqual(real, esperado / escala, places=3)
 
-    @unittest.skipUnless(df.detector_caras(), "falta el modelo de caras")
+    @unittest.skipUnless(df.detector_caras(), "OpenCV no está instalado")
     def test_texto_sin_caras(self):
         import cv2
         import numpy as np
@@ -979,7 +978,7 @@ class TestTaparImagenes(unittest.TestCase):
         self.assertEqual(t.enlazar("texto", b"x", False).enlace, "")
         self.assertEqual(list(self.tmp.rglob("*.png")), [])
 
-    @unittest.skipUnless(_hay_ocr() and df.MODELO_CARAS.is_file(), "falta RapidOCR o el modelo de caras")
+    @unittest.skipUnless(_hay_ocr() and df.detector_caras(), "falta RapidOCR u OpenCV")
     def test_programa_completo(self):
         p = Programa()
         self.addCleanup(p.borrar)

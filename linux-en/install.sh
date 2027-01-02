@@ -6,7 +6,6 @@ set -u
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR" || exit 1
 VENV="$DIR/.venv"
-SRC="$DIR"; [ -f "$SRC/anonimizar_aules.py" ] || SRC="$DIR/../src"
 
 pausa() { echo; read -rp "Press Enter to close..." _ || true; }
 fallo() { echo; echo "[X] $*"; pausa; exit 1; }
@@ -55,8 +54,6 @@ echo "      About 300 MB: this can take several minutes."
   || fallo "The components could not be installed. Check your internet connection and try again."
 "$VENV/bin/python" -m pip install --upgrade --disable-pip-version-check -q rapidocr onnxruntime \
   || echo "      [!] OCR could not be installed: images and scanned PDFs will not be read (everything else works)."
-"$VENV/bin/python" "$SRC/descargar_caras.py" \
-  || echo "      [!] The face detector could not be downloaded: covered images cannot be saved (everything else works)."
 echo "      Components installed."
 
 if ! command -v bsdtar >/dev/null 2>&1 && ! command -v 7z >/dev/null 2>&1 \

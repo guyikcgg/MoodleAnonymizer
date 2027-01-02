@@ -71,8 +71,6 @@ if errorlevel 1 (
 )
 %PYCMD% -m pip install --user --upgrade --disable-pip-version-check --no-warn-script-location -q rapidocr onnxruntime
 if errorlevel 1 echo       [!] OCR could not be installed: images and scanned PDFs will not be read.
-%PYCMD% "%SRC%descargar_caras.py"
-if errorlevel 1 echo       [!] The face detector could not be downloaded: covered images cannot be saved.
 echo       Components installed.
 echo.
 
