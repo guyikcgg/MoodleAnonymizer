@@ -81,18 +81,35 @@ It installs Python if needed (Windows) and its components (about 300 MB), and cr
 
 `--ocr-todas` (experimental): also read the images on PDF pages that have text. Much slower.
 
-#### Images with the personal data covered
+#### Images with the personal data and faces covered
 
 `--tapar-imagenes` (experimental, off by default) also saves a copy of each image read with OCR, for submissions that cannot be graded from the text alone: a diagram, a network topology, a screenshot of a program.
 
 - It draws a white rectangle with the student's code over the same data that is replaced in the text: names, usernames, emails, ID and phone numbers.
+- It draws a 50% gray rectangle over **every face it finds**, not only the student's. There is no separate option: faces are always covered.
 - The copies go in the `images` folder (`A123-img-001.jpg`, `A123-img-002.png`…) and the Markdown links to each one, next to its text. They carry no metadata (author, GPS). If an image cannot be covered, it is not copied.
 - Screenshots rotated 90, 180 or 270 degrees are saved upright.
 - Add `--ocr-todas` to include the images on PDF pages that have text.
 - `--margen-tapado N` (advanced, 20 by default) makes each rectangle N% of the text height larger. Raise it if part of a letter shows; lower it if it covers the text next to it.
 
 > [!IMPORTANT]
-> **Look at every image before uploading it.** Whatever the OCR does not read is not covered: handwriting, signatures, very small or decorative text, or a name that is not in the class list. Faces are not covered either.
+> **Look at every image before uploading it.** Whatever the OCR does not read is not covered: handwriting, signatures, very small or decorative text, or a name that is not in the class list. Faces in profile, blurred, partly hidden or smaller than about 20 pixels can be missed too. And covering a face does not hide everything else that identifies a person: a team shirt, a tattoo, a bedroom, a car number plate.
+
+When it helps, in a secondary school or a university:
+
+| Submission | What is covered | What to check |
+| --- | --- | --- |
+| Screenshot of Moodle, Teams, Gmail or GitHub | The name and the small profile picture in the corner, and those of classmates in a forum or chat | Usernames that do not look like the student's name; avatars showing initials |
+| Terminal or virtual machine (`jsmith@ubuntu:~$`) | The username | Computer or network names that identify someone |
+| Video call or group project photo | The faces of everyone in it | People in profile or far away, name labels of people outside the class |
+| PE, drama, lab or workshop photos | The faces | Whether the photo is needed at all: **posture and technique can still be seen, but so can the person** |
+| CV, business card or LinkedIn profile as an exercise | Name, email, phone and photo | Address, date of birth, schools and links |
+| Photo of handwritten work | The name only if the OCR reads it, which is rare | The name at the top of the page and the signature, almost always |
+| History, art or media work with portraits | **Also the faces in the pictures**, paintings included | If the portrait is what you are grading, grade that image yourself |
+
+Sometimes something that is not a face is covered (we have seen it with photos of galaxies): when in doubt, it covers.
+
+Faces are found on your computer with [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (MIT license, 230 KB). It only locates them: it does not recognize anyone. The installer downloads it, just like the OCR; if you use the code from the repository, run `python src/descargar_caras.py` once.
 
 ### Known limitations
 
@@ -188,7 +205,7 @@ Aules ──ZIP──▶ Anonimizar Moodle ──.md con códigos──▶ IA �
   - formas pegadas tipo usuario: `jperez`, `juan.perez`, `JuanPerez`;
   - el nombre de un compañero que aparezca en otra entrega.
 - Cambia emails, DNI/NIE y teléfonos por `[EMAIL]`, `[DNI]` y `[TELEFONO]`.
-- No copia ninguna imagen a la salida, porque pueden mostrar nombres o caras. Si las necesitas para corregir, puedes pedir [copias con los datos personales tapados](#imágenes-con-los-datos-personales-tapados).
+- No copia ninguna imagen a la salida, porque pueden mostrar nombres o caras. Si las necesitas para corregir, puedes pedir [copias con los datos personales y las caras tapados](#imágenes-con-los-datos-personales-y-las-caras-tapados).
 - Guarda la tabla código-alumno de esa tarea solo en local, en la carpeta `PRIVADO/`, dentro de la carpeta del programa (en Linux, con permisos solo para tu usuario).
 - Borra automáticamente las tablas con más de 30 días y ofrece borrar el ZIP original de Aules.
 
@@ -297,18 +314,35 @@ Al empezar, el programa pregunta si se anonimizan también las imágenes y los P
 
 `--nia` borra también los números de 8 cifras. No está activado por defecto porque borraría valores legítimos, como `11111111` en ejercicios de redes.
 
-#### Imágenes con los datos personales tapados
+#### Imágenes con los datos personales y las caras tapados
 
 `--tapar-imagenes` (en pruebas, desactivado por defecto) guarda además una copia de cada imagen leída con OCR, para las entregas que no se pueden corregir solo con el texto: un esquema, una topología de red, la captura de un programa.
 
 - Dibuja un rectángulo blanco con el código del alumno sobre los mismos datos que se sustituyen en el texto: nombres, usuarios, emails, DNI y teléfonos.
+- Dibuja un rectángulo gris al 50 % sobre **todas las caras que encuentra**, no solo la del alumno. No hay una opción aparte: las caras se tapan siempre.
 - Las copias van a la carpeta `imagenes` (`A123-img-001.jpg`, `A123-img-002.png`…) y el Markdown enlaza cada una junto a su texto. No llevan metadatos (autor, GPS). Si una imagen no se puede tapar, no se copia.
 - Las capturas giradas 90, 180 o 270 grados se guardan derechas.
 - Añade `--ocr-todas` para incluir las imágenes de las páginas de PDF con texto.
 - `--margen-tapado N` (avanzado, 20 por defecto) agranda cada rectángulo un N% de la altura del texto. Súbelo si asoma parte de una letra; bájalo si tapa el texto de al lado.
 
 > [!IMPORTANT]
-> **Mira todas las imágenes antes de subirlas.** Lo que el OCR no lee no se tapa: letra manuscrita, firmas, letra muy pequeña o decorativa, o un nombre que no está en la lista de la clase. Las caras tampoco se tapan.
+> **Mira todas las imágenes antes de subirlas.** Lo que el OCR no lee no se tapa: letra manuscrita, firmas, letra muy pequeña o decorativa, o un nombre que no está en la lista de la clase. También pueden escaparse caras de lado, borrosas, medio ocultas o de menos de unos 20 píxeles. Y tapar la cara no oculta lo demás que identifica a una persona: la camiseta de un equipo, un tatuaje, su habitación, una matrícula.
+
+Cuándo ayuda, en un instituto o una universidad:
+
+| Entrega | Qué se tapa | Qué debes mirar |
+| --- | --- | --- |
+| Captura de Aules, Teams, Gmail o GitHub | El nombre y la foto de perfil pequeña de la esquina, y los de los compañeros en un foro o un chat | Usuarios que no se parecen al nombre del alumno; avatares con iniciales |
+| Terminal o máquina virtual (`jperez@ubuntu:~$`) | El usuario | Nombres de equipo o de red que identifiquen a alguien |
+| Videollamada o foto de un trabajo en grupo | Las caras de todos los que salen | Personas de lado o lejos, y rótulos con nombres de gente de fuera de la clase |
+| Fotos de Educación Física, teatro, laboratorio o taller | Las caras | Si la foto hace falta: **se siguen viendo la postura y la técnica, pero también la persona** |
+| Currículum, tarjeta de visita o perfil de LinkedIn como ejercicio | Nombre, email, teléfono y foto | Dirección, fecha de nacimiento, centros y enlaces |
+| Foto de un trabajo escrito a mano | El nombre solo si el OCR lo lee, cosa rara | El nombre de la cabecera y la firma, casi siempre |
+| Trabajo de Historia, Arte o Audiovisuales con retratos | **También las caras de los retratos**, cuadros incluidos | Si lo que corriges es el retrato, corrige tú esa imagen |
+
+Alguna vez tapa algo que no es una cara (nos ha pasado con fotos de galaxias): ante la duda, tapa.
+
+Las caras se buscan en tu ordenador con [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (licencia MIT, 230 KB). Solo las localiza: no reconoce a nadie. Lo descarga el instalador, igual que el OCR; si usas el código del repositorio, ejecuta una vez `python src/descargar_caras.py`.
 
 ### Limitaciones conocidas
 
@@ -371,6 +405,7 @@ anonimizador-moodle/
 ├── src/                     Código común (Python)
 │   ├── anonimizar_aules.py
 │   ├── preparar_notas.py
+│   ├── descargar_caras.py   Descarga el modelo que localiza caras (lo usa el instalador)
 │   ├── palabras_comunes.py  Palabras corrientes del inglés, para no confundirlas con usuarios
 │   └── idioma.py, textos_en.py   Idioma y textos en inglés
 ├── windows-en/, linux-en/   Lo mismo en inglés: se generan con crear_instaladores_en.py
